@@ -111,7 +111,9 @@ var Gate = Gate || {};
   }
 
   // size: "big" (4 cells or fewer), "mid" (5-7 cells, one row) or "" (two rows).
-  function tile(t, view, size) {
+  // across: cards in the row (big cards fit more of the last shifts when there are fewer;
+  // app.js drops them from a card that has no room left).
+  function tile(t, view, size, across) {
     const big = size === "big", mid = size === "mid";
     const rs = big ? 92 : mid ? 96 : 66;
     if (!t.hasFile) {
@@ -159,6 +161,7 @@ var Gate = Gate || {};
     ${notes.length || big ? "" : `<div class="c-sub">${extra > 0 ? "+" + int(extra) + " pcs not on schedule" : ""}</div>`}
     ${big || mid ? partsList(t.block, view, mid) : ""}
     <div class="grow"></div>
+    ${big ? histStrip(t, across <= 2 ? 8 : across === 3 ? 6 : 4) : ""}
     ${commentsBox}
     ${mid && !comments.length ? histStrip(t, 4) : ""}
     ${notes.slice(0, big || mid ? 2 : 1).join("")}
@@ -166,7 +169,6 @@ var Gate = Gate || {};
   </div>`;
   }
 
-  /** Big cards (few cells on screen): the parts this shift, schedule first. */
   /** Big and medium cards: the cell's last shifts, % to goal, as compact chips ("now" last). */
   function histStrip(t, count) {
     const h = t.history.slice(-count);
@@ -252,7 +254,7 @@ var Gate = Gate || {};
       // Big cards stay a bit narrower than the screen allows, centred: easier to read.
       const cols = size === "big" ? `grid-template-columns:repeat(${shownCount}, minmax(0, ${shownCount === 1 ? 1000 : shownCount === 2 ? 800 : 1000}px));justify-content:center;column-gap:40px` : `grid-template-columns:repeat(${shownCount}, minmax(0, 1fr))`;
       const bands = shownAreas.map((a) => `<div class="band" style="grid-column:span ${a.cells.length}"><b>${esc(a.name)}</b><span>${a.cells.length} cell${a.cells.length > 1 ? "s" : ""} · ${areaAvg(a.cells)}</span></div>`).join("");
-      const tiles = shownAreas.reduce((all, a) => all.concat(a.cells), []).map((n) => tile(view.tiles.find((t) => t.name === n), view, size)).join("");
+      const tiles = shownAreas.reduce((all, a) => all.concat(a.cells), []).map((n) => tile(view.tiles.find((t) => t.name === n), view, size, shownCount)).join("");
       return `<section class="arow ${size === "big" ? "few" : "mid"}" style="--cn:${nameSize(shownCount)}px"><div class="bands" style="${cols}">${bands}</div><div class="tiles" style="${cols}">${tiles}</div></section>`;
     };
     // 8 cells or more: two rows, the cells split evenly (10 -> 5 + 5, 13 -> 7 + 6), so no

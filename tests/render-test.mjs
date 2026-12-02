@@ -64,4 +64,13 @@ function data(show, ops, expected) {
   assert.match(plantKpi(["TK1", "AWL1", "AWL2"]), /Lowest: \S+ \d+%/, "3 cells: the lowest is named");
 }
 
+// --- 4. Big cards: the last shifts' % to goal under the parts (8 with 2 cards, 6 with 3, 4 with 4)
+{
+  const chips = (show, name) => (card(G.renderPlant(G.buildView(data(show, 2, {}), now), now), name).match(/class="hc[ "]/g) || []).length;
+  assert.equal(chips(["AWL1", "AWL2"], "AWL1"), 8);
+  assert.match(text(card(G.renderPlant(G.buildView(data(["AWL1", "AWL2"], 2, {}), now), now), "AWL2")), /LAST SHIFTS · TO GOAL .* NOW \d+%/);
+  assert.equal(chips(["TK1", "AWL1", "AWL2"], "TK1"), 6);
+  assert.equal(chips(["TK1", "TK2", "AWL1", "AWL2"], "AWL2"), 4);
+}
+
 console.log("render-test: ok");

@@ -8,7 +8,7 @@ each work cell fills in during the shift. Same look as the West dashboard.
   Only the cells switched on are on this screen: `Dashboard Settings.xlsx` in the same
   folder, column SHOW ON TV = YES (read like the workbooks, so it works on Vercel and in
   the portal; add it to the portal feed's files). Without that file, `PLANT.showCells` in
-  `js/config.js`. With four cells or fewer they are big cards with their parts.
+  `js/config.js`. With four cells or fewer they are big cards with their parts and their last shifts (% to goal) when there is room.
   The same file can hold EXPECTED OPERATORS per cell (top tile shows present / expected)
   and a Safety tab (LAST RECORDABLE date, TOPIC) for the green safety tile.
 - **Comments:** text typed in a part's ACTUAL cell ("waiting on material") shows in the
