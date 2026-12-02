@@ -155,12 +155,47 @@ var Gate = Gate || {};
   }
 
   /**
+   * The daily toolbox topics, the same list West uses ("TV Board Info.xlsx", tab "Toolbox
+   * Topics"): column A the date, column B that day's topic. -> [{ iso, topic }], in the
+   * list's order. A date typed with the wrong year (1/26/2025 in the 2026 list) is read in
+   * the year of the rows around it: the list never goes back in time.
+   */
+  G.readTopics = function (ws) {
+    const r = ws && (range(ws["!ref"]) || usedRange(ws));
+    const out = [];
+    if (!r) return out;
+    for (let row = r.r0; row <= r.r1; row++) {
+      let iso = isoDate(cellValue(ws, 1, row));
+      const topic = norm(cellValue(ws, 2, row)).replace(/\s+/g, " ").slice(0, 60);
+      if (!iso || !topic) continue;
+      const prev = out.length ? out[out.length - 1].iso : "";
+      if (prev && iso < prev) {
+        const y = Number(prev.slice(0, 4));
+        iso = (y + "-" + iso.slice(5) >= prev ? y : y + 1) + "-" + iso.slice(5);
+      }
+      out.push({ iso, topic });
+    }
+    return out;
+  };
+  /** The topics sheet of a workbook (its name says "topic"), or null. */
+  function topicsSheet(wb) {
+    const name = (wb.SheetNames || Object.keys(wb.Sheets || {})).find((n) => /topic/i.test(n));
+    return name ? wb.Sheets[name] : null;
+  }
+  G.readBoardInfo = function (wb) {
+    const ws = topicsSheet(wb);
+    if (!ws) throw new Error("no Toolbox Topics tab");
+    return G.readTopics(ws);
+  };
+
+  /**
    * Dashboard Settings.xlsx.
    *   Cells sheet: a CELL column, a SHOW (ON TV) column (YES = on the all-cells screen) and,
    *   optionally, EXPECTED OPERATORS per cell (shown as present / expected).
    *   Safety sheet (optional): a "LAST RECORDABLE" label with the date next to it, and a
-   *   "TOPIC" label with today's toolbox topic next to it.
-   * -> { showCells, unknown, expected: { TK1: 2 }, safety: { lastRecordable, topic } | null }
+   *   "TOPIC" label with today's toolbox topic next to it (used only when there is no list).
+   *   Toolbox Topics sheet (optional): a copy of West's list, date | topic.
+   * -> { showCells, unknown, expected: { TK1: 2 }, safety: { lastRecordable, topic } | null, topics: [...] | null }
    */
   G.readSettings = function (wb) {
     const yes = /^(y|yes|si|sí|x|true|1|on)$/i;
@@ -170,6 +205,7 @@ var Gate = Gate || {};
       const ws = wb.Sheets[name];
       const r = ws && (range(ws["!ref"]) || usedRange(ws));
       if (!r) continue;
+      if (/topic/i.test(name)) continue; // the Toolbox Topics list, read below
       if (/safety/i.test(name)) {
         const out = { lastRecordable: "", topic: "" };
         for (let row = r.r0; row <= r.r1; row++) {
@@ -209,6 +245,8 @@ var Gate = Gate || {};
     }
     if (!found) throw new Error("no sheet with CELL and SHOW columns");
     found.safety = safety;
+    const ts = topicsSheet(wb);
+    found.topics = ts ? G.readTopics(ts) : null;
     return found;
   };
 
@@ -340,6 +378,22 @@ var Gate = Gate || {};
     }
   }
 
+  /**
+   * The safety tile's data: Gate's last recordable (Dashboard Settings, Safety tab) and the
+   * topics list around today (the screens pick today's in plant time; a few days back and
+   * weeks ahead keep the summary small and right even if it isn't rebuilt for a while).
+   * topics null = no list: the Safety tab's TOPIC is shown instead.
+   */
+  function safetyData(settings, boardTopics, nowMs) {
+    const tab = settings && settings.safety ? settings.safety : { lastRecordable: "", topic: "" };
+    const list = boardTopics || (settings && settings.topics) || null;
+    const today = new Date(nowMs).toISOString().slice(0, 10);
+    const from = G.addDays(today, -3), to = G.addDays(today, 45);
+    const topics = list ? list.filter((t) => t.iso >= from && t.iso <= to) : null;
+    if (!tab.lastRecordable && !tab.topic && !list) return null;
+    return { lastRecordable: tab.lastRecordable, topic: tab.topic, topics };
+  }
+
   // prevCells: the cells of the last result built elsewhere (the portal's previous snapshot),
   // so the part being made now carries over between snapshot builds.
   G.collect = async function (files, cache, nowMs, prevCells) {
@@ -384,6 +438,22 @@ var Gate = Gate || {};
     if (cache.settings) for (const u of cache.settings.unknown) warnings.push(G.PLANT.settingsFile + ": \"" + u + "\" isn't a cell in js/config.js");
     if (cache.settings && !cache.settings.showCells.length) warnings.push(G.PLANT.settingsFile + ": no cell set to YES, showing " + (G.PLANT.showCells.length ? G.PLANT.showCells.join(", ") : "every cell"));
 
+    // Today's toolbox topic: the same list as West. Its "TV Board Info.xlsx" when it's in the
+    // feed (only the topics: West's days without a recordable aren't Gate's), else a Toolbox
+    // Topics tab in Dashboard Settings.
+    const board = byLooseName(G.PLANT.topicsFile || "TV Board Info.xlsx");
+    if (!board) {
+      cache.board = null;
+      cache.boardSig = "";
+    } else if (board.sig !== cache.boardSig) {
+      try {
+        cache.board = G.readBoardInfo(await board.load());
+        cache.boardSig = board.sig;
+      } catch (err) {
+        warnings.push(base(board.name) + ": " + (err && err.message ? err.message : err) + (cache.board ? " (using the last good copy)" : ""));
+      }
+    }
+
     const mondays = G.weeksToRead(nowMs);
     const byCell = {};
     for (const f of usable.slice().sort(newestFirst)) {
@@ -423,7 +493,7 @@ var Gate = Gate || {};
         // null: no settings file (the screen uses PLANT.showCells).
         showCells: cache.settings && cache.settings.showCells.length ? cache.settings.showCells.slice() : null,
         expected: cache.settings ? Object.assign({}, cache.settings.expected) : {},
-        safety: cache.settings ? cache.settings.safety : null
+        safety: safetyData(cache.settings, cache.board, nowMs)
       },
       warnings,
       failed

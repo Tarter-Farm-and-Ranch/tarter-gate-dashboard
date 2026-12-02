@@ -14,6 +14,8 @@ var Gate = Gate || {};
   const pctTxt = (v) => (has(v) ? v + "%" : "--");
   const fix1 = (v) => (has(v) ? v.toFixed(1) : "--");
   const int = (v) => (has(v) ? Math.round(v).toLocaleString("en-US") : "0");
+  // Operators can be entered as 1.5 (a person shared between two cells): one decimal, like West.
+  const opsTxt = (v) => (has(v) ? String(Math.round(v * 10) / 10) : "0");
   const CHIP = { behind: "▼ BEHIND PACE", off: "✖ OFF PACE" };
   const SHORT_CHIP = { behind: "▼ BEHIND", off: "✖ OFF PACE" };
   const COLOR = { on: "#16A34A", behind: "#F59E0B", off: "#DC2626", none: "#94A3B8" };
@@ -89,11 +91,15 @@ var Gate = Gate || {};
     const shown = view.tiles.filter((t) => t.shown);
     const withExp = shown.filter((t) => view.expected[t.name] > 0);
     const ops = shown.reduce((n, t) => n + (t.m ? t.m.ops : 0), 0);
-    if (!withExp.length) return kpi(int(ops), "OPERATORS", `This shift<br>${esc(cellsLine)}`);
+    if (!withExp.length) return kpi(opsTxt(ops), "OPERATORS", `This shift<br>${esc(cellsLine)}`);
     const exp = withExp.reduce((n, t) => n + view.expected[t.name], 0);
-    const short = withExp.filter((t) => t.m && t.m.ops < view.expected[t.name]).map((t) => esc(t.name) + ": " + (view.expected[t.name] - t.m.ops) + " missing");
-    return kpi(`<span class="${ops < exp ? "t-off" : ""}">${int(ops)}</span><small class="of">/${int(exp)}</small>`, "PERSONNEL",
-      `Present / expected<br>${short.length ? `<b class="t-off">${short.slice(0, 2).join(" · ")}</b>` : "Every cell staffed"}`);
+    const shortCells = withExp.filter((t) => t.m && t.m.ops < view.expected[t.name]);
+    // One cell short: "AWL1: 0.5 missing". Several: the total and who ("1 missing · AWL1, AWL2"), so it fits the tile.
+    const missing = shortCells.reduce((n, t) => n + view.expected[t.name] - t.m.ops, 0);
+    const shortTxt = shortCells.length === 1 ? esc(shortCells[0].name) + ": " + opsTxt(missing) + " missing"
+      : opsTxt(missing) + " missing · " + shortCells.slice(0, 3).map((t) => esc(t.name)).join(", ") + (shortCells.length > 3 ? " +" + (shortCells.length - 3) : "");
+    return kpi(`<span class="${ops < exp ? "t-off" : ""}">${opsTxt(ops)}</span><small class="of">/${opsTxt(exp)}</small>`, "PERSONNEL",
+      `Present / expected<br>${shortCells.length ? `<b class="t-off">${shortTxt}</b>` : "Every cell staffed"}`);
   }
 
   function shiftLeftKpi(view) {
@@ -105,7 +111,9 @@ var Gate = Gate || {};
   }
 
   // size: "big" (4 cells or fewer), "mid" (5-7 cells, one row) or "" (two rows).
-  function tile(t, view, size) {
+  // across: cards in the row (big cards fit more of the last shifts when there are fewer;
+  // app.js drops them from a card that has no room left).
+  function tile(t, view, size, across) {
     const big = size === "big", mid = size === "mid";
     const rs = big ? 92 : mid ? 96 : 66;
     if (!t.hasFile) {
@@ -130,15 +138,15 @@ var Gate = Gate || {};
     if (big || mid) {
       const lines = comments.slice(0, big ? 3 : 2).map((p) => `<div class="cm-l"><b>${esc(p.part)}</b><span>${esc(p.comment)}</span></div>`).join("");
       const more = comments.length - (big ? 3 : 2);
-      if (mid && !comments.length) commentsBox = "";
-      else commentsBox = `<div class="cmts${comments.length ? "" : " cmts-empty"}"><div class="cm-h">${mid ? "COMMENTS" : "COMMENTS · " + esc(view.shift.label)}</div>${lines || '<div class="cm-none">No comments. Type text in ACTUAL (e.g. "waiting on material") and it shows here.</div>'}${more > 0 ? `<div class="cm-more">+${more} more</div>` : ""}</div>`;
+      // No comments this shift: no box (the TV doesn't need the how-to line; it's in the README).
+      if (comments.length) commentsBox = `<div class="cmts"><div class="cm-h">${mid ? "COMMENTS" : "COMMENTS · " + esc(view.shift.label)}</div>${lines}${more > 0 ? `<div class="cm-more">+${more} more</div>` : ""}</div>`;
     } else if (comments.length) {
       notes.push(`<div class="note n-blue"><b>${comments.length} COMMENT${comments.length > 1 ? "S" : ""}</b><span>${esc(comments[0].part + ": " + comments[0].comment)}</span></div>`);
     }
     const extra = m.made - m.schedMade;
     return `<div class="card tb-${b}">
     <div class="c-top"><div class="c-name">${esc(t.name)}</div></div>
-    <div class="c-meta"><span class="pill${view.expected[t.name] > m.ops ? " pill-short" : ""}">${PERSON}${int(m.ops)}${view.expected[t.name] ? `<small>/${int(view.expected[t.name])}</small>` : ""}</span>${mid ? "" : `<span class="c-rg">${esc(t.rg)}</span>`}${big || mid ? saved(t, view.now) : ""}<span class="grow"></span>${SHORT_CHIP[b] ? `<span class="chip ch-${b}">${mid ? SHORT_CHIP[b].split(" ")[0] : SHORT_CHIP[b]}</span>` : ""}</div>
+    <div class="c-meta"><span class="pill${view.expected[t.name] > m.ops ? " pill-short" : ""}">${PERSON}${opsTxt(m.ops)}${view.expected[t.name] ? `<small>/${opsTxt(view.expected[t.name])}</small>` : ""}</span>${mid ? "" : `<span class="c-rg">${esc(t.rg)}</span>`}${big || mid ? saved(t, view.now) : ""}<span class="grow"></span>${SHORT_CHIP[b] ? `<span class="chip ch-${b}">${mid ? SHORT_CHIP[b].split(" ")[0] : SHORT_CHIP[b]}</span>` : ""}</div>
     <div class="hero h-${b}">
       <div class="h-l">UPLH THIS SHIFT</div>
       <div class="h-v"><b>${fix1(m.uplh)}</b><span>/ ${fix1(m.goal)} <em>GOAL</em></span></div>
@@ -153,6 +161,7 @@ var Gate = Gate || {};
     ${notes.length || big ? "" : `<div class="c-sub">${extra > 0 ? "+" + int(extra) + " pcs not on schedule" : ""}</div>`}
     ${big || mid ? partsList(t.block, view, mid) : ""}
     <div class="grow"></div>
+    ${big ? histStrip(t, across <= 2 ? 8 : across === 3 ? 6 : 4) : ""}
     ${commentsBox}
     ${mid && !comments.length ? histStrip(t, 4) : ""}
     ${notes.slice(0, big || mid ? 2 : 1).join("")}
@@ -160,7 +169,6 @@ var Gate = Gate || {};
   </div>`;
   }
 
-  /** Big cards (few cells on screen): the parts this shift, schedule first. */
   /** Big and medium cards: the cell's last shifts, % to goal, as compact chips ("now" last). */
   function histStrip(t, count) {
     const h = t.history.slice(-count);
@@ -246,7 +254,7 @@ var Gate = Gate || {};
       // Big cards stay a bit narrower than the screen allows, centred: easier to read.
       const cols = size === "big" ? `grid-template-columns:repeat(${shownCount}, minmax(0, ${shownCount === 1 ? 1000 : shownCount === 2 ? 800 : 1000}px));justify-content:center;column-gap:40px` : `grid-template-columns:repeat(${shownCount}, minmax(0, 1fr))`;
       const bands = shownAreas.map((a) => `<div class="band" style="grid-column:span ${a.cells.length}"><b>${esc(a.name)}</b><span>${a.cells.length} cell${a.cells.length > 1 ? "s" : ""} · ${areaAvg(a.cells)}</span></div>`).join("");
-      const tiles = shownAreas.reduce((all, a) => all.concat(a.cells), []).map((n) => tile(view.tiles.find((t) => t.name === n), view, size)).join("");
+      const tiles = shownAreas.reduce((all, a) => all.concat(a.cells), []).map((n) => tile(view.tiles.find((t) => t.name === n), view, size, shownCount)).join("");
       return `<section class="arow ${size === "big" ? "few" : "mid"}" style="--cn:${nameSize(shownCount)}px"><div class="bands" style="${cols}">${bands}</div><div class="tiles" style="${cols}">${tiles}</div></section>`;
     };
     // 8 cells or more: two rows, the cells split evenly (10 -> 5 + 5, 13 -> 7 + 6), so no
@@ -282,7 +290,7 @@ var Gate = Gate || {};
     const lowest = withEff.slice().sort((a, b) => a.m.eff - b.m.eff)[0];
     const cellsLine = few ? shownAreas.reduce((all, a) => all.concat(a.cells), []).join(", ") : p.cellsShown + " cells";
     const kpis = safetyKpi(view, now) + kpi(`<span class="t-${effBand}">${has(p.eff) ? p.eff + "<small>%</small>" : p.cellsWithData ? "--" : "0<small>%</small>"}</span>`, "PLANT TO GOAL",
-        `${p.cellsWithData} of ${total} cells reporting` + (lowest && withEff.length > 1 ? `<br>Lowest: ${esc(lowest.name)} <b class="t-${band(lowest.m.eff)}">${lowest.m.eff}%</b>` : ""))
+        `${p.cellsWithData} of ${total} cells reporting` + (lowest && withEff.length >= 3 ?`<br>Lowest: ${esc(lowest.name)} <b class="t-${band(lowest.m.eff)}">${lowest.m.eff}%</b>` : ""))
       + kpi(has(p.adherence) ? p.adherence + "<small>%</small>" : p.cellsWithData ? "--" : "0<small>%</small>", "SCHEDULE DONE", `Avg of ${cellsLine}<br>${view.shift.running ? Math.round(view.shift.fraction * 100) : 100}% expected by now`)
       + personnelKpi(view, cellsLine)
       + shiftLeftKpi(view);
@@ -327,7 +335,7 @@ var Gate = Gate || {};
     <section class="card cleft tb-${b}">
       <div class="bigring">${ring(m ? m.eff : null, 250, COLOR[b])}
         <div class="br-side"><div class="br-l">TO GOAL</div>${CHIP[b] ? `<span class="chip ch-${b}">${CHIP[b]}</span>` : b === "on" ? `<span class="chip ch-on">✓ ON PACE</span>` : ""}
-          <div class="br-t">${m && m.paid ? m.earned.toFixed(1) + " standard hours earned in " + m.paid.toFixed(1) + " hours worked (" + m.ops + " operators)" : "Enter # of operators and hours to get % to goal"}</div></div></div>
+          <div class="br-t">${m && m.paid ? m.earned.toFixed(1) + " standard hours earned in " + m.paid.toFixed(1) + " hours worked (" + opsTxt(m.ops) + " operators)" : "Enter # of operators and hours to get % to goal"}</div></div></div>
       <div class="hero big h-${b}">
         <div class="h-l">UPLH THIS SHIFT</div>
         <div class="h-v"><b>${fix1(m ? m.uplh : null)}</b><span>/ ${fix1(m ? m.goal : null)} <em>UPLH GOAL · EPICOR</em></span></div>
@@ -338,7 +346,7 @@ var Gate = Gate || {};
         <div class="duo"><div class="mini"><div class="ml">ACTUAL</div><div class="mv">${int(m ? m.schedMade : 0)}</div></div><div class="mini"><div class="ml">SCHEDULED</div><div class="mv">${int(m ? m.forecast : 0)}</div></div></div>
       </div>
       <div class="trio">
-        <div class="mini"><div class="ml">OPERATORS</div><div class="mv">${int(m ? m.ops : 0)}</div></div>
+        <div class="mini"><div class="ml">OPERATORS</div><div class="mv">${opsTxt(m ? m.ops : 0)}</div></div>
         <div class="mini"><div class="ml">HOURS WORKED</div><div class="mv">${(view.shift.hoursDone || 0).toFixed(1)}<small>/ ${hoursPlan}</small></div></div>
         <div class="mini ${m && m.downtime ? "m-amber" : ""}"><div class="ml">DOWNTIME</div><div class="mv">${int(m ? m.downtime : 0)}<small>min</small></div></div>
       </div>

@@ -19,6 +19,9 @@ Gate.PLANT = {
   // (YES / NO). A cell set to YES appears on the all-cells screen. Without this file the
   // screen uses showCells below.
   settingsFile: "Dashboard Settings.xlsx",
+  // West's safety board file, if the feed has it: the daily toolbox topics list (the same
+  // meetings and topics at both plants). Without it, a Toolbox Topics tab in settingsFile.
+  topicsFile: "TV Board Info.xlsx",
   cellFilePattern: /^(.+?) Weekly Production\.xlsx$/i,
   // Shift windows in plant time. 2nd shift ends after midnight and belongs to the day it started.
   shifts: {

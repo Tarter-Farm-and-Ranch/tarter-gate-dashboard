@@ -36,6 +36,15 @@
     }
     $("root").innerHTML = html;
     fit();
+    dropHistoryThatDoesNotFit();
+  }
+  // Big cards show their last shifts in the space under the parts. A card full of parts,
+  // comments and notes has no room for them: comments and notes win, the history goes.
+  function dropHistoryThatDoesNotFit() {
+    for (const card of document.querySelectorAll(".few .tiles .card")) {
+      const strip = card.querySelector(".hstrip");
+      if (strip && card.scrollHeight > card.clientHeight + 1) strip.remove();
+    }
   }
   // The clock shows seconds: only its text changes between full redraws.
   function tickClock() {

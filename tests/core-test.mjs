@@ -174,4 +174,49 @@ assert.ok(r.warnings.some((w) => /no cell set to YES/.test(w)));
   assert.equal(fresh.data.cells.TK1.weeks["2026-11-09"]["0-1st"].nowPart, "1002767", "compared with the previous snapshot (portal)");
 }
 
+// --- Safety: today's toolbox topic from West's list, Gate's own days without a recordable
+{
+  // West's "TV Board Info.xlsx": dates as Excel dates, a run typed with the wrong year
+  // (1/26/2025-1/30/2025 between 1/23/2026 and 2/2/2026), and West's own day counter.
+  const westBoard = XLSX.utils.book_new();
+  const rows = [["2026-01-23", "Forklifts - Inspection and Safety"], ["2025-01-26", "Electrical Cord Safety"], ["2025-01-27", "Making Safety a Priority"],
+    ["2026-02-02", "Why PPE Matters"], ["2026-12-01", "Everyone is Reponsible for the Culture"], ["2026-12-02", "Rationalizing Unsafe Choices"],
+    ["2026-12-03", "Cold Stress"], ["2026-12-31", "Yearly Safety Statistics"], ["2027-01-04", "New Year"]];
+  XLSX.utils.book_append_sheet(westBoard, XLSX.utils.aoa_to_sheet(rows.map(([d, t]) => [new Date(d + "T00:00:00"), t]), { cellDates: true }), "Toolbox Topics");
+  XLSX.utils.book_append_sheet(westBoard, XLSX.utils.aoa_to_sheet([["Tarter Gate West", 519]]), "Days Without A Recordable");
+  const topics = G.readBoardInfo(open(westBoard));
+  assert.deepEqual(topics.slice(0, 4).map((t) => t.iso), ["2026-01-23", "2026-01-26", "2026-01-27", "2026-02-02"], "the 2025 typos read as 2026");
+  assert.equal(topics[topics.length - 1].iso, "2027-01-04", "next year's rows stay next year");
+
+  // Gate's Dashboard Settings: AWL on the TV, last recordable 11/05/2026, topic "Test".
+  const gateSet = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(gateSet, XLSX.utils.aoa_to_sheet([["AREA", "CELL", "SHOW ON TV"], ["WELD", "AWL1", "YES"]]), "Cells");
+  XLSX.utils.book_append_sheet(gateSet, XLSX.utils.aoa_to_sheet([["TARTER GATE (TGC) · SAFETY ON THE TVs"], [], [], ["LAST RECORDABLE (date)", "11/05/2026"], ["TODAY'S TOPIC", "Test"]]), "Safety");
+  const dec2 = Date.parse("2026-12-02T17:00:00Z");
+  const view = (data, iso) => G.buildView(data, new Date(iso)).safety;
+
+  // 1) West's file in the feed: its topic for today, Gate's days; West's 519 isn't used.
+  let rr = await G.collect([file("Dashboard Settings 1.xlsx", gateSet), file("TV Board Info.xlsx", westBoard)], {}, dec2);
+  assert.equal(rr.data.safety.lastRecordable, "2026-11-05");
+  assert.ok(rr.data.safety.topics.every((t) => t.iso >= "2026-11-29" && t.iso <= "2027-01-16"), "only the days around today go to the TVs");
+  assert.deepEqual(view(rr.data, "2026-12-02T17:00:00Z"), { lastRecordable: "2026-11-05", topic: "Rationalizing Unsafe Choices" }, "the list wins over \"Test\"");
+  assert.equal(view(rr.data, "2026-12-03T04:30:00Z").topic, "Rationalizing Unsafe Choices", "11:30 PM in Kentucky is still 12/2");
+  assert.equal(view(rr.data, "2026-12-03T12:00:00Z").topic, "Cold Stress", "the next morning, the next topic");
+  assert.equal(view(rr.data, "2026-12-05T15:00:00Z").topic, "", "Saturday: no topic in the list, none shown");
+
+  // 2) No West file: a Toolbox Topics tab copied into Dashboard Settings does the same.
+  const withTab = XLSX.utils.book_new();
+  for (const n of gateSet.SheetNames) XLSX.utils.book_append_sheet(withTab, gateSet.Sheets[n], n);
+  XLSX.utils.book_append_sheet(withTab, westBoard.Sheets["Toolbox Topics"], "Toolbox Topics");
+  const st = G.readSettings(open(withTab));
+  assert.deepEqual([...st.showCells], ["AWL1"], "the topics tab isn't mistaken for the Cells tab");
+  rr = await G.collect([file("Dashboard Settings.xlsx", withTab)], {}, dec2);
+  assert.equal(view(rr.data, "2026-12-02T17:00:00Z").topic, "Rationalizing Unsafe Choices");
+
+  // 3) No list anywhere: the TOPIC typed in the Safety tab, as before.
+  rr = await G.collect([file("Dashboard Settings.xlsx", gateSet)], {}, dec2);
+  assert.equal(rr.data.safety.topics, null);
+  assert.equal(view(rr.data, "2026-12-02T17:00:00Z").topic, "Test");
+}
+
 console.log("core-test: ok");

@@ -121,6 +121,18 @@ var Gate = Gate || {};
     return out.reverse();
   }
 
+  /**
+   * The safety tile for today (plant date): Gate's last recordable, and today's topic from
+   * the toolbox list (West's list); a day the list has no topic for (weekends) shows none.
+   * Without a list, the TOPIC typed in Dashboard Settings.
+   */
+  function safetyToday(sf, dayISO) {
+    if (!sf) return null;
+    if (!Array.isArray(sf.topics)) return sf;
+    const hit = sf.topics.find((t) => t.iso === dayISO);
+    return { lastRecordable: sf.lastRecordable, topic: hit ? hit.topic : "" };
+  }
+
   /** Everything the screens need, from the raw data and the current time. */
   function buildView(data, now) {
     now = now || new Date();
@@ -151,7 +163,7 @@ var Gate = Gate || {};
     return {
       now, clock, shift, tiles, shownAreas,
       expected: data && data.expected ? data.expected : {},
-      safety: data && data.safety ? data.safety : null,
+      safety: safetyToday(data && data.safety, clock.iso),
       plant: {
         eff: paid > 0 ? Math.round(earned / paid * 100) : null,
         adherence: adh.length ? Math.round(adh.reduce((a, b) => a + b, 0) / adh.length) : null,
