@@ -14,6 +14,8 @@ var Gate = Gate || {};
   const pctTxt = (v) => (has(v) ? v + "%" : "--");
   const fix1 = (v) => (has(v) ? v.toFixed(1) : "--");
   const int = (v) => (has(v) ? Math.round(v).toLocaleString("en-US") : "0");
+  // Operators can be entered as 1.5 (a person shared between two cells): one decimal, like West.
+  const opsTxt = (v) => (has(v) ? String(Math.round(v * 10) / 10) : "0");
   const CHIP = { behind: "▼ BEHIND PACE", off: "✖ OFF PACE" };
   const SHORT_CHIP = { behind: "▼ BEHIND", off: "✖ OFF PACE" };
   const COLOR = { on: "#16A34A", behind: "#F59E0B", off: "#DC2626", none: "#94A3B8" };
@@ -89,11 +91,15 @@ var Gate = Gate || {};
     const shown = view.tiles.filter((t) => t.shown);
     const withExp = shown.filter((t) => view.expected[t.name] > 0);
     const ops = shown.reduce((n, t) => n + (t.m ? t.m.ops : 0), 0);
-    if (!withExp.length) return kpi(int(ops), "OPERATORS", `This shift<br>${esc(cellsLine)}`);
+    if (!withExp.length) return kpi(opsTxt(ops), "OPERATORS", `This shift<br>${esc(cellsLine)}`);
     const exp = withExp.reduce((n, t) => n + view.expected[t.name], 0);
-    const short = withExp.filter((t) => t.m && t.m.ops < view.expected[t.name]).map((t) => esc(t.name) + ": " + (view.expected[t.name] - t.m.ops) + " missing");
-    return kpi(`<span class="${ops < exp ? "t-off" : ""}">${int(ops)}</span><small class="of">/${int(exp)}</small>`, "PERSONNEL",
-      `Present / expected<br>${short.length ? `<b class="t-off">${short.slice(0, 2).join(" · ")}</b>` : "Every cell staffed"}`);
+    const shortCells = withExp.filter((t) => t.m && t.m.ops < view.expected[t.name]);
+    // One cell short: "AWL1: 0.5 missing". Several: the total and who ("1 missing · AWL1, AWL2"), so it fits the tile.
+    const missing = shortCells.reduce((n, t) => n + view.expected[t.name] - t.m.ops, 0);
+    const shortTxt = shortCells.length === 1 ? esc(shortCells[0].name) + ": " + opsTxt(missing) + " missing"
+      : opsTxt(missing) + " missing · " + shortCells.slice(0, 3).map((t) => esc(t.name)).join(", ") + (shortCells.length > 3 ? " +" + (shortCells.length - 3) : "");
+    return kpi(`<span class="${ops < exp ? "t-off" : ""}">${opsTxt(ops)}</span><small class="of">/${opsTxt(exp)}</small>`, "PERSONNEL",
+      `Present / expected<br>${shortCells.length ? `<b class="t-off">${shortTxt}</b>` : "Every cell staffed"}`);
   }
 
   function shiftLeftKpi(view) {
@@ -138,7 +144,7 @@ var Gate = Gate || {};
     const extra = m.made - m.schedMade;
     return `<div class="card tb-${b}">
     <div class="c-top"><div class="c-name">${esc(t.name)}</div></div>
-    <div class="c-meta"><span class="pill${view.expected[t.name] > m.ops ? " pill-short" : ""}">${PERSON}${int(m.ops)}${view.expected[t.name] ? `<small>/${int(view.expected[t.name])}</small>` : ""}</span>${mid ? "" : `<span class="c-rg">${esc(t.rg)}</span>`}${big || mid ? saved(t, view.now) : ""}<span class="grow"></span>${SHORT_CHIP[b] ? `<span class="chip ch-${b}">${mid ? SHORT_CHIP[b].split(" ")[0] : SHORT_CHIP[b]}</span>` : ""}</div>
+    <div class="c-meta"><span class="pill${view.expected[t.name] > m.ops ? " pill-short" : ""}">${PERSON}${opsTxt(m.ops)}${view.expected[t.name] ? `<small>/${opsTxt(view.expected[t.name])}</small>` : ""}</span>${mid ? "" : `<span class="c-rg">${esc(t.rg)}</span>`}${big || mid ? saved(t, view.now) : ""}<span class="grow"></span>${SHORT_CHIP[b] ? `<span class="chip ch-${b}">${mid ? SHORT_CHIP[b].split(" ")[0] : SHORT_CHIP[b]}</span>` : ""}</div>
     <div class="hero h-${b}">
       <div class="h-l">UPLH THIS SHIFT</div>
       <div class="h-v"><b>${fix1(m.uplh)}</b><span>/ ${fix1(m.goal)} <em>GOAL</em></span></div>
@@ -327,7 +333,7 @@ var Gate = Gate || {};
     <section class="card cleft tb-${b}">
       <div class="bigring">${ring(m ? m.eff : null, 250, COLOR[b])}
         <div class="br-side"><div class="br-l">TO GOAL</div>${CHIP[b] ? `<span class="chip ch-${b}">${CHIP[b]}</span>` : b === "on" ? `<span class="chip ch-on">✓ ON PACE</span>` : ""}
-          <div class="br-t">${m && m.paid ? m.earned.toFixed(1) + " standard hours earned in " + m.paid.toFixed(1) + " hours worked (" + m.ops + " operators)" : "Enter # of operators and hours to get % to goal"}</div></div></div>
+          <div class="br-t">${m && m.paid ? m.earned.toFixed(1) + " standard hours earned in " + m.paid.toFixed(1) + " hours worked (" + opsTxt(m.ops) + " operators)" : "Enter # of operators and hours to get % to goal"}</div></div></div>
       <div class="hero big h-${b}">
         <div class="h-l">UPLH THIS SHIFT</div>
         <div class="h-v"><b>${fix1(m ? m.uplh : null)}</b><span>/ ${fix1(m ? m.goal : null)} <em>UPLH GOAL · EPICOR</em></span></div>
@@ -338,7 +344,7 @@ var Gate = Gate || {};
         <div class="duo"><div class="mini"><div class="ml">ACTUAL</div><div class="mv">${int(m ? m.schedMade : 0)}</div></div><div class="mini"><div class="ml">SCHEDULED</div><div class="mv">${int(m ? m.forecast : 0)}</div></div></div>
       </div>
       <div class="trio">
-        <div class="mini"><div class="ml">OPERATORS</div><div class="mv">${int(m ? m.ops : 0)}</div></div>
+        <div class="mini"><div class="ml">OPERATORS</div><div class="mv">${opsTxt(m ? m.ops : 0)}</div></div>
         <div class="mini"><div class="ml">HOURS WORKED</div><div class="mv">${(view.shift.hoursDone || 0).toFixed(1)}<small>/ ${hoursPlan}</small></div></div>
         <div class="mini ${m && m.downtime ? "m-amber" : ""}"><div class="ml">DOWNTIME</div><div class="mv">${int(m ? m.downtime : 0)}<small>min</small></div></div>
       </div>
