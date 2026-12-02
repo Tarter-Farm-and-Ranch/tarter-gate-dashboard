@@ -288,7 +288,7 @@ var Gate = Gate || {};
     const lowest = withEff.slice().sort((a, b) => a.m.eff - b.m.eff)[0];
     const cellsLine = few ? shownAreas.reduce((all, a) => all.concat(a.cells), []).join(", ") : p.cellsShown + " cells";
     const kpis = safetyKpi(view, now) + kpi(`<span class="t-${effBand}">${has(p.eff) ? p.eff + "<small>%</small>" : p.cellsWithData ? "--" : "0<small>%</small>"}</span>`, "PLANT TO GOAL",
-        `${p.cellsWithData} of ${total} cells reporting` + (lowest && withEff.length > 1 ? `<br>Lowest: ${esc(lowest.name)} <b class="t-${band(lowest.m.eff)}">${lowest.m.eff}%</b>` : ""))
+        `${p.cellsWithData} of ${total} cells reporting` + (lowest && withEff.length >= 3 ?`<br>Lowest: ${esc(lowest.name)} <b class="t-${band(lowest.m.eff)}">${lowest.m.eff}%</b>` : ""))
       + kpi(has(p.adherence) ? p.adherence + "<small>%</small>" : p.cellsWithData ? "--" : "0<small>%</small>", "SCHEDULE DONE", `Avg of ${cellsLine}<br>${view.shift.running ? Math.round(view.shift.fraction * 100) : 100}% expected by now`)
       + personnelKpi(view, cellsLine)
       + shiftLeftKpi(view);

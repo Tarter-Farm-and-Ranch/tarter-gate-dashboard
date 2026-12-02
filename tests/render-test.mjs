@@ -57,4 +57,11 @@ function data(show, ops, expected) {
   assert.match(text(card(html, "AWL2")), /COMMENTS · 1ST SHIFT .*Waiting on material/);
 }
 
+// --- 3. "Lowest" under PLANT TO GOAL only with 3 cells or more reporting (with 2 it repeats the cards)
+{
+  const plantKpi = (show) => text(G.renderPlant(G.buildView(data(show, 2, {}), now), now).match(/<div class="kpi ">.*?PLANT TO GOAL.*?<\/div><\/div><\/div>/s)[0]);
+  assert.doesNotMatch(plantKpi(["AWL1", "AWL2"]), /Lowest/, "2 cells: no Lowest");
+  assert.match(plantKpi(["TK1", "AWL1", "AWL2"]), /Lowest: \S+ \d+%/, "3 cells: the lowest is named");
+}
+
 console.log("render-test: ok");
