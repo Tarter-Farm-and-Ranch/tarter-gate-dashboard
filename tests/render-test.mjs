@@ -44,4 +44,17 @@ function data(show, ops, expected) {
   assert.match(cellHtml, /\(1\.5 operators\)/);
 }
 
+// --- 2. No comments this shift: no COMMENTS box (no how-to line on the TV); with one, the box
+{
+  const d = data(["AWL1", "AWL2"], 2, {});
+  let html = G.renderPlant(G.buildView(d, now), now);
+  assert.doesNotMatch(html, /COMMENTS|Type text in ACTUAL/, "empty comments box hidden");
+  const sh = G.currentShift(G.plantClock(now));
+  const b = d.cells.AWL2.weeks[G.mondayOf(sh.dayISO)][sh.key];
+  b.parts[1] = Object.assign({}, b.parts[1], { actual: null, comment: "Waiting on material" });
+  html = G.renderPlant(G.buildView(d, now), now);
+  assert.doesNotMatch(card(html, "AWL1"), /COMMENTS/);
+  assert.match(text(card(html, "AWL2")), /COMMENTS · 1ST SHIFT .*Waiting on material/);
+}
+
 console.log("render-test: ok");

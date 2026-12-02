@@ -136,8 +136,8 @@ var Gate = Gate || {};
     if (big || mid) {
       const lines = comments.slice(0, big ? 3 : 2).map((p) => `<div class="cm-l"><b>${esc(p.part)}</b><span>${esc(p.comment)}</span></div>`).join("");
       const more = comments.length - (big ? 3 : 2);
-      if (mid && !comments.length) commentsBox = "";
-      else commentsBox = `<div class="cmts${comments.length ? "" : " cmts-empty"}"><div class="cm-h">${mid ? "COMMENTS" : "COMMENTS · " + esc(view.shift.label)}</div>${lines || '<div class="cm-none">No comments. Type text in ACTUAL (e.g. "waiting on material") and it shows here.</div>'}${more > 0 ? `<div class="cm-more">+${more} more</div>` : ""}</div>`;
+      // No comments this shift: no box (the TV doesn't need the how-to line; it's in the README).
+      if (comments.length) commentsBox = `<div class="cmts"><div class="cm-h">${mid ? "COMMENTS" : "COMMENTS · " + esc(view.shift.label)}</div>${lines}${more > 0 ? `<div class="cm-more">+${more} more</div>` : ""}</div>`;
     } else if (comments.length) {
       notes.push(`<div class="note n-blue"><b>${comments.length} COMMENT${comments.length > 1 ? "S" : ""}</b><span>${esc(comments[0].part + ": " + comments[0].comment)}</span></div>`);
     }
