@@ -11,6 +11,11 @@ each work cell fills in during the shift. Same look as the West dashboard.
   `js/config.js`. With four cells or fewer they are big cards with their parts and their last shifts (% to goal) when there is room.
   The same file can hold EXPECTED OPERATORS per cell (top tile shows present / expected)
   and a Safety tab (LAST RECORDABLE date, TOPIC) for the green safety tile.
+- **Safety tile:** days since Gate's last recordable (Dashboard Settings, Safety tab) and
+  today's toolbox topic from the same list as West: West's `TV Board Info.xlsx` (tab
+  "Toolbox Topics", date | topic) when the feed has it, else a "Toolbox Topics" tab copied
+  into Dashboard Settings. Only the topics are read from West's file, never its day count.
+  A day with no row (weekends) shows no topic; the TOPIC cell is used only with no list.
 - **Comments:** text typed in a part's ACTUAL cell ("waiting on material") shows in the
   card's COMMENTS box instead of being counted.
 - **▶ NOW:** the part whose ACTUAL went up most since the workbook's last save.
